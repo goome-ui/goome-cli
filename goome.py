@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 
-__version__ = "0.5.7"
+__version__ = "0.5.8"
 
 ORG = "goome-ui"
 PYPI_URL = "https://pypi.org/pypi/goome-cli/json"
@@ -315,6 +315,12 @@ def is_goome_tree(d):
     return os.path.isfile(os.path.join(d, "wasm", "web-build.sh")) and os.path.isfile(os.path.join(d, "src", "goome.c"))
 
 
+def is_mine(d):
+    if not hasattr(os, "geteuid"):
+        return True
+    return os.stat(os.path.join(d, "wasm", "web-build.sh")).st_uid in (0, os.geteuid())
+
+
 def cache_dir():
     home = os.path.expanduser("~")
     base = os.environ.get("XDG_CACHE_HOME")
@@ -341,7 +347,7 @@ def find_source(app, given, ref):
         d = start
         while True:
             for cand in (d, os.path.join(d, "c-goome"), os.path.join(d, "goome"), os.path.join(d, "vendor", "c-goome")):
-                if is_goome_tree(cand):
+                if is_goome_tree(cand) and is_mine(cand):
                     return cand
             up = os.path.dirname(d)
             if up == d:
@@ -582,7 +588,7 @@ class UpgradeError(Exception):
 
 
 def is_stable(version):
-    return bool(STABLE.match(version))
+    return bool(STABLE.fullmatch(version))
 
 
 def highest_stable(versions, where):
@@ -776,10 +782,10 @@ def names_in(*files):
 
 
 KINDS = [
-    Kind("csharp", lambda n: n.endswith(".csproj"), [
-        r'<PackageReference\b[^>]*?\bInclude="GoomeSharp"[^>]*?\bVersion="(?P<v>[^"]+)"',
-        r'<PackageReference\b[^>]*?\bVersion="(?P<v>[^"]+)"[^>]*?\bInclude="GoomeSharp"',
-        r'<PackageReference\b[^>]*?\bInclude="GoomeSharp"[^>]*>\s*<Version>(?P<v>[^<]+)</Version>',
+    Kind("csharp", lambda n: n.endswith(".csproj") or n == "Directory.Packages.props", [
+        r'<Package(?:Reference|Version)\b[^>]*?\bInclude="GoomeSharp"[^>]*?\bVersion="(?P<v>[^"]+)"',
+        r'<Package(?:Reference|Version)\b[^>]*?\bVersion="(?P<v>[^"]+)"[^>]*?\bInclude="GoomeSharp"',
+        r'<Package(?:Reference|Version)\b[^>]*?\bInclude="GoomeSharp"[^>]*>\s*<Version>(?P<v>[^<]+)</Version>',
     ], "dotnet restore", latest_nuget),
     Kind("python", names_in("requirements.txt", "pyproject.toml"), [
         r'^[ \t]*goome(?:\[[^\]]*\])?[ \t]*(?:===|==|~=|>=|<=)[ \t]*(?P<v>\d[^\s,;#"\']*)',
